@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -227,7 +228,7 @@ class ActivityController extends Controller
 
     private function validateActivity(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'category' => ['nullable', 'string', 'max:64'],
@@ -262,7 +263,61 @@ class ActivityController extends Controller
             // time (see ActivityStep::correctAnswers()).
             'steps.*.response_config.correct' => ['sometimes'],
             'steps.*.response_config.correct.*' => ['string', 'max:255'],
+            'steps.*.response_config.letters' => ['sometimes', 'array', 'max:12'],
+            'steps.*.response_config.letters.*' => ['string', 'max:4'],
         ]);
+
+        $this->validateWordScrambleSteps($data['steps']);
+
+        return $data;
+    }
+
+    /**
+     * A word game step needs its letters and at least one accepted word, and
+     * every accepted word must use exactly those letters — otherwise the
+     * child could never answer it correctly.
+     */
+    private function validateWordScrambleSteps(array $steps): void
+    {
+        $errors = [];
+
+        foreach ($steps as $i => $step) {
+            if (($step['response_type'] ?? null) !== ResponseType::WordScramble->value) {
+                continue;
+            }
+
+            $letters = array_map(fn ($l) => mb_strtolower(trim((string) $l)), $step['response_config']['letters'] ?? []);
+            $letters = array_values(array_filter($letters, fn ($l) => $l !== ''));
+            $words = array_values(array_filter(array_map(fn ($w) => mb_strtolower(trim((string) $w)), (array) ($step['response_config']['correct'] ?? [])), fn ($w) => $w !== ''));
+
+            if (count($letters) < 2) {
+                $errors["steps.{$i}.response_config.letters"] = 'Indique pelo menos duas letras.';
+
+                continue;
+            }
+
+            if ($words === []) {
+                $errors["steps.{$i}.response_config.correct"] = 'Indique a palavra correta.';
+
+                continue;
+            }
+
+            $sorted = $letters;
+            sort($sorted);
+
+            foreach ($words as $word) {
+                $chars = mb_str_split($word);
+                sort($chars);
+
+                if ($chars !== $sorted) {
+                    $errors["steps.{$i}.response_config.correct"] = "«{$word}» não usa exatamente as letras indicadas.";
+                }
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     private function responseTypeOptions(): array

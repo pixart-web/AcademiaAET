@@ -5,6 +5,7 @@ import { FormEventHandler } from 'react';
 interface ResponseConfig {
     options?: string[];
     correct?: string | string[];
+    letters?: string[];
     required?: boolean;
 }
 
@@ -59,7 +60,19 @@ const RESPONSE_TYPE_LABEL: Record<string, string> = {
     voice_recording: 'Gravação de voz',
     video_recording: 'Gravação de vídeo',
     completion_confirmation: 'Confirmação de realização',
+    word_scramble: 'Ordenar letras (jogo)',
 };
+
+/** Shuffles until the order differs from the word itself (when that's possible). */
+function scramble(word: string): string[] {
+    const letters = Array.from(word.toLowerCase().trim());
+    if (new Set(letters).size < 2) return letters;
+    let out = letters;
+    for (let i = 0; i < 20 && out.join('') === letters.join(''); i++) {
+        out = [...letters].sort(() => Math.random() - 0.5);
+    }
+    return out;
+}
 
 const emptyStep = (): StepForm => ({
     title: '',
@@ -312,6 +325,70 @@ export default function Edit({
                                 />
                                 Obrigatório para submeter
                             </label>
+
+                            {step.response_type === 'word_scramble' && (() => {
+                                const words = Array.isArray(step.response_config.correct)
+                                    ? step.response_config.correct
+                                    : step.response_config.correct
+                                      ? [step.response_config.correct]
+                                      : [];
+                                const setConfig = (patch: Partial<ResponseConfig>) =>
+                                    updateStep(index, { response_config: { ...step.response_config, ...patch } });
+                                return (
+                                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                        <label className="block text-sm">
+                                            <span className="font-medium text-ink">Palavra correta</span>
+                                            <input
+                                                value={words[0] ?? ''}
+                                                onChange={(e) => setConfig({ correct: [e.target.value, ...words.slice(1)] })}
+                                                onBlur={(e) => {
+                                                    if (e.target.value && !(step.response_config.letters ?? []).length) {
+                                                        setConfig({ letters: scramble(e.target.value) });
+                                                    }
+                                                }}
+                                                placeholder="ex.: urso"
+                                                className="mt-1 block w-full rounded-shell border-border focus:border-accent focus:ring-accent"
+                                            />
+                                        </label>
+                                        <label className="block text-sm">
+                                            <span className="font-medium text-ink">Letras baralhadas (como a criança as vê)</span>
+                                            <div className="mt-1 flex gap-2">
+                                                <input
+                                                    value={(step.response_config.letters ?? []).join('')}
+                                                    onChange={(e) => setConfig({ letters: Array.from(e.target.value.replace(/\s/g, '')) })}
+                                                    placeholder="ex.: osru"
+                                                    className="block w-full rounded-shell border-border focus:border-accent focus:ring-accent"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => words[0] && setConfig({ letters: scramble(words[0]) })}
+                                                    className="shrink-0 rounded-shell border border-border px-3 text-sm text-accent hover:bg-bg-alt"
+                                                >
+                                                    Baralhar
+                                                </button>
+                                            </div>
+                                        </label>
+                                        <label className="block text-sm sm:col-span-2">
+                                            <span className="font-medium text-ink">Outras palavras aceites (opcional, separadas por vírgula)</span>
+                                            <input
+                                                value={words.slice(1).join(', ')}
+                                                onChange={(e) => setConfig({
+                                                    correct: [words[0] ?? '', ...e.target.value.split(',').map((w) => w.trim())],
+                                                })}
+                                                onBlur={() => setConfig({ correct: words.filter((w, i) => i === 0 || w !== '') })}
+                                                placeholder="ex.: com as letras de «boca» também vale «cabo»"
+                                                className="mt-1 block w-full rounded-shell border-border focus:border-accent focus:ring-accent"
+                                            />
+                                        </label>
+                                        {(errors as Record<string, string>)[`steps.${index}.response_config.letters`] && (
+                                            <p className="text-sm text-danger sm:col-span-2">{(errors as Record<string, string>)[`steps.${index}.response_config.letters`]}</p>
+                                        )}
+                                        {(errors as Record<string, string>)[`steps.${index}.response_config.correct`] && (
+                                            <p className="text-sm text-danger sm:col-span-2">{(errors as Record<string, string>)[`steps.${index}.response_config.correct`]}</p>
+                                        )}
+                                    </div>
+                                );
+                            })()}
 
                             {(step.response_type === 'single_choice' || step.response_type === 'multiple_choice') && (
                                 <div className="mt-3 space-y-2">

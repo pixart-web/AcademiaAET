@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MediaPayload, Step } from './types';
+import WordScramble from './WordScramble';
 
 /**
  * AET-RC01 finding 5: renders strictly by the explicit `kind` the server
@@ -167,6 +168,9 @@ export default function StepInput({
                     savedMediaUrl={step.response_media_url}
                 />
             );
+
+        case 'word_scramble':
+            return <WordScramble step={step} saving={saving} onValue={onValue} />;
 
         case 'drawing':
             return <DrawingInput onFile={onFile} saving={saving} savedMediaUrl={step.response_media_url} />;

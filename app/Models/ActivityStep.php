@@ -58,6 +58,19 @@ class ActivityStep extends Model
     }
 
     /**
+     * The scrambled letters of a word_scramble step, in the order the child
+     * first sees them. Each entry is one grapheme (e.g. "ç", "ã").
+     *
+     * @return array<int, string>
+     */
+    public function letters(): array
+    {
+        $letters = $this->response_config['letters'] ?? [];
+
+        return array_values(array_filter(array_map(fn ($l) => mb_strtolower(trim((string) $l)), $letters), fn ($l) => $l !== ''));
+    }
+
+    /**
      * Single choice stores `correct` as a string; multiple choice as an
      * array. Both shapes are normalized here so scoring never has to care
      * which one it's looking at — and a legacy string value for a

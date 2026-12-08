@@ -99,6 +99,9 @@ class AttemptService
                 'response_config' => $step->childSafeResponseConfig(),
                 'required' => $step->isRequired(),
                 'instruction_media' => $step->instructionMediaPayload(),
+                // Only for types whose design shows right/wrong at once (the
+                // word game) — the child's own result, never the answer key.
+                'result' => $step->response_type->hasInstantFeedback() ? $response?->is_correct : null,
                 'answered' => $response !== null,
                 'value' => $response?->value,
                 'response_media_url' => $response?->media_asset_id
