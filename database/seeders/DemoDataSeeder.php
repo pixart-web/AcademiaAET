@@ -130,6 +130,63 @@ class DemoDataSeeder extends Seeder
             }
         }
 
+        $this->seedWordGame($org, $professional, $children);
+
         $this->command?->info('Dados de demonstração criados. Login: admin@academia-aet.test / terapeuta@academia-aet.test (password: password)');
+    }
+
+    /**
+     * The "Organiza as letras" word game: twelve everyday words, each step
+     * one scrambled word, assigned to every demo child.
+     *
+     * @param  iterable<ChildProfile>  $children
+     */
+    private function seedWordGame(Organization $org, User $professional, iterable $children): void
+    {
+        $words = [
+            ['osru', ['urso']], ['toga', ['gato']], ['voso', ['ovos']], ['labo', ['bola']],
+            ['mçaã', ['maçã']], ['bcoa', ['boca', 'cabo']], ['lave', ['vela', 'leva']], ['lmaa', ['lama', 'mala']],
+            ['edmo', ['medo']], ['efast', ['festa']], ['alu', ['lua']], ['posa', ['sopa', 'sapo']],
+        ];
+
+        $activity = Activity::query()->firstOrCreate(
+            ['organization_id' => $org->id, 'title' => 'Organiza as letras — demonstração'],
+            [
+                'description' => 'Jogo de palavras: arrastar as letras baralhadas para formar a palavra.',
+                'category' => 'linguagem',
+                'area' => 'leitura e escrita',
+                'difficulty' => 'facil',
+                'status' => 'draft',
+                'created_by_user_id' => $professional->id,
+                'is_demo' => true,
+            ],
+        );
+
+        if ($activity->wasRecentlyCreated) {
+            $versioning = app(ActivityVersioningService::class);
+            $version = $versioning->createInitialVersion(
+                $activity,
+                $professional,
+                $activity->title,
+                'Organiza as letras para formar palavras! Arrasta cada letra para os quadrados de baixo.',
+                'Correção automática. Algumas letras formam mais do que uma palavra e ambas contam como certas.',
+                array_map(fn (array $w, int $i) => [
+                    'title' => 'Palavra '.($i + 1),
+                    'body' => 'Organiza as letras para formar uma palavra.',
+                    'response_type' => ResponseType::WordScramble->value,
+                    'response_config' => ['letters' => mb_str_split($w[0]), 'correct' => $w[1]],
+                ], $words, array_keys($words)),
+            );
+            $versioning->publish($version);
+        }
+
+        $versionId = $activity->fresh()->current_version_id;
+
+        foreach ($children as $child) {
+            Assignment::query()->firstOrCreate(
+                ['child_profile_id' => $child->id, 'activity_version_id' => $versionId],
+                ['assigned_by_user_id' => $professional->id, 'status' => 'assigned'],
+            );
+        }
     }
 }

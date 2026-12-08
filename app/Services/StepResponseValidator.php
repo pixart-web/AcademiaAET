@@ -27,6 +27,7 @@ class StepResponseValidator
             ResponseType::MultipleChoice => $this->validateMultipleChoice($step, $value),
             ResponseType::ShortText => $this->validateShortText($step, $value),
             ResponseType::CompletionConfirmation => $this->validateCompletionConfirmation($step, $value),
+            ResponseType::WordScramble => $this->validateWordScramble($step, $value),
             default => throw new \LogicException("validateValue() does not handle file-based response type {$step->response_type->value}."),
         };
     }
@@ -123,6 +124,36 @@ class StepResponseValidator
         }
 
         return ['value' => true, 'is_correct' => null];
+    }
+
+    /**
+     * The child may only submit an arrangement of exactly the step's own
+     * letters — never an arbitrary word typed into the request. Correct when
+     * it matches any of the accepted words (some letter sets form more than
+     * one real word, e.g. "boca" and "cabo").
+     */
+    private function validateWordScramble(ActivityStep $step, mixed $value): array
+    {
+        $word = is_string($value) ? mb_strtolower(trim($value)) : '';
+
+        if ($word === '') {
+            $this->rejectIfRequired($step, 'Organiza as letras.');
+
+            return ['value' => null, 'is_correct' => null];
+        }
+
+        $given = mb_str_split($word);
+        $letters = $step->letters();
+        sort($given);
+        sort($letters);
+
+        if ($given !== $letters) {
+            throw ValidationException::withMessages(['value' => 'Usa exatamente as letras dadas.']);
+        }
+
+        $accepted = array_map(fn ($w) => mb_strtolower($w), $step->correctAnswers());
+
+        return ['value' => $word, 'is_correct' => $accepted === [] ? null : in_array($word, $accepted, true)];
     }
 
     private function rejectIfRequired(ActivityStep $step, string $message): void
