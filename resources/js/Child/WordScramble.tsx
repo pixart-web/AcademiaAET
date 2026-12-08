@@ -68,7 +68,8 @@ export default function WordScramble({ step, saving, onValue }: { step: Step; sa
     const [over, setOver] = useState<string | null>(null);
     const awaiting = useRef<string | null>(null);
     const justDragged = useRef(false);
-    const drag = useRef<{ id: number; el: HTMLElement; clone: HTMLElement; dx: number; dy: number; x0: number; y0: number; moved: boolean } | null>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
+    const drag = useRef<{ id: number } | null>(null);
 
     const locked = saving || verdict === 'good' || awaiting.current !== null;
     const placed = new Set(slots.filter((s): s is number => s !== null));
@@ -134,16 +135,40 @@ export default function WordScramble({ step, saving, onValue }: { step: Step; sa
         if (free !== -1) place(id, free);
     };
 
-    const targetAt = (x: number, y: number): string | null => {
-        const el = document.elementFromPoint(x, y);
-        const slot = el?.closest<HTMLElement>('[data-ws-slot]');
-        if (slot) return slot.dataset.wsSlot!;
-        return el?.closest('[data-ws-tray]') ? 'tray' : null;
+    /**
+     * Where a letter released at (x, y) goes: the square under it, else the
+     * nearest free square when it lands in or near the word area, else back
+     * to the letters box. Null leaves it where it was.
+     */
+    const dropTarget = (x: number, y: number, draggedId: number): string | null => {
+        const root = rootRef.current;
+        if (!root) return null;
+        const inside = (r: DOMRect, pad = 0) => x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+        const slotEls = Array.from(root.querySelectorAll<HTMLElement>('[data-ws-slot]'));
+        const direct = slotEls.find((el) => inside(el.getBoundingClientRect()));
+        if (direct) return direct.dataset.wsSlot!;
+        const trayEl = root.querySelector<HTMLElement>('[data-ws-tray]');
+        if (trayEl && inside(trayEl.getBoundingClientRect())) return 'tray';
+        const wordEl = root.querySelector<HTMLElement>('[data-ws-word]');
+        if (!wordEl || !inside(wordEl.getBoundingClientRect(), 60)) return null;
+        const own = slots.indexOf(draggedId);
+        const free = slotEls.filter((el) => {
+            const k = Number(el.dataset.wsSlot);
+            return slots[k] === null || k === own;
+        });
+        const dist = (el: HTMLElement) => {
+            const r = el.getBoundingClientRect();
+            return Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y);
+        };
+        return (free.length ? free : slotEls).sort((a, b) => dist(a) - dist(b))[0].dataset.wsSlot!;
     };
 
+    // Move/up listeners live on window, not on the tile: if the browser gives
+    // no pointer capture the release still ends the drag, so no floating copy
+    // of a letter is ever left behind.
     const onPointerDown = (e: ReactPointerEvent<HTMLButtonElement>, id: number) => {
         justDragged.current = false;
-        if (locked || e.button > 0) return;
+        if (locked || e.button > 0 || drag.current) return;
         const el = e.currentTarget;
         const r = el.getBoundingClientRect();
         const clone = el.cloneNode(true) as HTMLElement;
@@ -151,37 +176,65 @@ export default function WordScramble({ step, saving, onValue }: { step: Step; sa
             position: 'fixed', zIndex: '60', pointerEvents: 'none', width: `${r.width}px`, height: `${r.height}px`,
             transform: 'scale(1.1) rotate(-4deg)', boxShadow: '0 14px 28px rgba(0,0,0,.22)', left: `${r.left}px`, top: `${r.top}px`,
         });
-        drag.current = { id, el, clone, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
-        el.setPointerCapture?.(e.pointerId);
-    };
-
-    const onPointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
-        const d = drag.current;
-        if (!d) return;
-        if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
-        if (!d.moved) {
-            d.moved = true;
-            document.body.appendChild(d.clone);
-            d.el.style.opacity = '0.25';
+        const d = { id, el, clone, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
+        drag.current = d;
+        try {
+            el.setPointerCapture(e.pointerId);
+        } catch {
+            // No capture available — window listeners below still see the release.
         }
-        d.clone.style.left = `${e.clientX - d.dx}px`;
-        d.clone.style.top = `${e.clientY - d.dy}px`;
-        setOver(targetAt(e.clientX, e.clientY));
-    };
 
-    const onPointerUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
-        const d = drag.current;
-        drag.current = null;
-        if (!d) return;
-        d.clone.remove();
-        d.el.style.opacity = '';
-        setOver(null);
-        if (!d.moved) return; // a plain tap is handled by onClick
-        justDragged.current = true; // swallow the click the browser fires after a drag
-        e.preventDefault();
-        const t = targetAt(e.clientX, e.clientY);
-        if (t === 'tray') unplace(d.id);
-        else if (t !== null) place(d.id, Number(t));
+        const move = (ev: PointerEvent) => {
+            if (!d.moved && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6) return;
+            if (!d.moved) {
+                d.moved = true;
+                document.body.appendChild(clone);
+                el.style.opacity = '0.25';
+            }
+            clone.style.left = `${ev.clientX - d.dx}px`;
+            clone.style.top = `${ev.clientY - d.dy}px`;
+            setOver(dropTarget(ev.clientX, ev.clientY, id));
+        };
+        const stop = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', up);
+            window.removeEventListener('blur', cancel);
+            drag.current = null;
+            setOver(null);
+        };
+        const cancel = () => {
+            stop();
+            clone.remove();
+            el.style.opacity = '';
+        };
+        const up = (ev: PointerEvent) => {
+            stop();
+            if (!d.moved) {
+                clone.remove();
+                return; // a plain tap is handled by onClick
+            }
+            justDragged.current = true; // swallow the click the browser fires after a drag
+            const t = ev.type === 'pointercancel' ? null : dropTarget(ev.clientX, ev.clientY, id);
+            const destEl = t !== null && t !== 'tray' ? rootRef.current?.querySelector<HTMLElement>(`[data-ws-slot="${t}"]`) : null;
+            // Glide into the square (or back), then commit.
+            const dest = (destEl ?? el).getBoundingClientRect();
+            clone.style.transition = 'left .14s ease-out, top .14s ease-out, transform .14s ease-out';
+            clone.style.left = `${dest.left}px`;
+            clone.style.top = `${dest.top}px`;
+            clone.style.transform = 'none';
+            window.setTimeout(() => {
+                clone.remove();
+                el.style.opacity = '';
+                if (t === 'tray') unplace(id);
+                else if (t !== null) place(id, Number(t));
+            }, 150);
+        };
+
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
+        window.addEventListener('blur', cancel);
     };
 
     const tileClass = (state: Verdict) =>
@@ -207,9 +260,6 @@ export default function WordScramble({ step, saving, onValue }: { step: Step; sa
                 tap(id);
             }}
             onPointerDown={(e) => onPointerDown(e, id)}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
             style={{ touchAction: 'none' }}
             className={tileClass(placed.has(id) ? verdict : null)}
         >
@@ -218,7 +268,7 @@ export default function WordScramble({ step, saving, onValue }: { step: Step; sa
     );
 
     return (
-        <div className="relative">
+        <div ref={rootRef} className="relative">
             <div
                 data-ws-tray
                 aria-label="Letras baralhadas"
@@ -227,6 +277,7 @@ export default function WordScramble({ step, saving, onValue }: { step: Step; sa
                 {letters.map((_, id) => (placed.has(id) ? null : tile(id)))}
             </div>
             <div
+                data-ws-word
                 aria-label="Quadrados da palavra"
                 className={`flex min-h-24 flex-wrap items-center justify-center gap-1.5 rounded-b-shell border-2 border-dashed border-accent px-2 py-4 sm:gap-3 sm:p-4 ${verdict === 'bad' ? 'aet-shake' : ''}`}
             >
