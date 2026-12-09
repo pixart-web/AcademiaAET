@@ -1,43 +1,10 @@
 import { PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
+import { speak, tone } from './gameFx';
 import { Step } from './types';
 
 type Verdict = 'good' | 'bad' | null;
 
 const CONFETTI_COLORS = ['var(--color-accent)', '#e8906f', '#2f8c93', '#fbe9a6', '#2e9e5b'];
-
-function tone(freqs: number[], duration: number, type: OscillatorType, gap: number) {
-    try {
-        const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        const audio = new Ctx();
-        freqs.forEach((f, i) => {
-            const o = audio.createOscillator();
-            const g = audio.createGain();
-            const t = audio.currentTime + i * gap;
-            o.type = type;
-            o.frequency.value = f;
-            g.gain.setValueAtTime(0.0001, t);
-            g.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
-            g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-            o.connect(g).connect(audio.destination);
-            o.start(t);
-            o.stop(t + duration + 0.02);
-        });
-    } catch {
-        // Sound is a bonus — never block the game on it.
-    }
-}
-
-function speak(word: string) {
-    try {
-        const u = new SpeechSynthesisUtterance(word);
-        u.lang = 'pt-PT';
-        u.rate = 0.85;
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(u);
-    } catch {
-        // No speech support — the tick is enough.
-    }
-}
 
 /**
  * "Organiza as letras": the child drags (or taps) the scrambled letters into

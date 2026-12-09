@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { MediaPayload, Step } from './types';
+import FirstLetter from './FirstLetter';
+import NumberMatch from './NumberMatch';
+import SpellingFix from './SpellingFix';
 import WordScramble from './WordScramble';
 
 /**
@@ -66,7 +69,7 @@ export default function StepInput({
 }: {
     step: Step;
     saving: boolean;
-    onValue: (v: string | boolean | string[]) => void;
+    onValue: (v: string | boolean | string[] | { circled: number[]; word: string }) => void;
     onFile: (blob: Blob, filename: string) => void;
     buttonClassName?: string;
     activeButtonClassName?: string;
@@ -168,6 +171,15 @@ export default function StepInput({
                     savedMediaUrl={step.response_media_url}
                 />
             );
+
+        case 'number_match':
+            return <NumberMatch step={step} saving={saving} onValue={onValue} />;
+
+        case 'first_letter':
+            return <FirstLetter step={step} saving={saving} onValue={onValue} />;
+
+        case 'spelling_fix':
+            return <SpellingFix step={step} saving={saving} onValue={onValue} />;
 
         case 'word_scramble':
             return <WordScramble step={step} saving={saving} onValue={onValue} />;

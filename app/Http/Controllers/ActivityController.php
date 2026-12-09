@@ -265,11 +265,76 @@ class ActivityController extends Controller
             'steps.*.response_config.correct.*' => ['string', 'max:255'],
             'steps.*.response_config.letters' => ['sometimes', 'array', 'max:12'],
             'steps.*.response_config.letters.*' => ['string', 'max:4'],
+            'steps.*.response_config.scene' => ['sometimes', 'nullable', Rule::in(['tree_house', 'playground'])],
+            'steps.*.response_config.prompt' => ['sometimes', 'nullable', 'string', 'max:60'],
+            'steps.*.response_config.picture' => ['sometimes', 'nullable', 'string', 'max:16'],
+            'steps.*.response_config.misspelled' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'steps.*.response_config.errors' => ['sometimes', 'nullable', 'array', 'max:6'],
+            'steps.*.response_config.errors.*' => ['array', 'max:12'],
+            'steps.*.response_config.errors.*.*' => ['integer', 'min:0', 'max:39'],
         ]);
 
         $this->validateWordScrambleSteps($data['steps']);
+        $this->validateWordGameSteps($data['steps']);
 
         return $data;
+    }
+
+    /**
+     * The three picture/word games need their own settings to be answerable:
+     * a scene + word + number, a picture + initial, or a misspelling + its
+     * correction and error positions.
+     */
+    private function validateWordGameSteps(array $steps): void
+    {
+        $errors = [];
+
+        foreach ($steps as $i => $step) {
+            $type = $step['response_type'] ?? null;
+            $config = $step['response_config'] ?? [];
+            $correct = array_values(array_filter(array_map(fn ($c) => trim((string) $c), (array) ($config['correct'] ?? [])), fn ($c) => $c !== ''));
+            $key = fn (string $field) => "steps.{$i}.response_config.{$field}";
+
+            if ($type === ResponseType::NumberMatch->value) {
+                if (empty($config['scene'])) {
+                    $errors[$key('scene')] = 'Escolha a imagem.';
+                }
+                if (trim((string) ($config['prompt'] ?? '')) === '') {
+                    $errors[$key('prompt')] = 'Indique a palavra a associar.';
+                }
+                if (count($correct) !== 1 || ! preg_match('/^\d{1,2}$/', $correct[0]) || (int) $correct[0] < 1 || (int) $correct[0] > 15) {
+                    $errors[$key('correct')] = 'Indique o número certo (1 a 15).';
+                }
+            }
+
+            if ($type === ResponseType::FirstLetter->value) {
+                if (trim((string) ($config['picture'] ?? '')) === '') {
+                    $errors[$key('picture')] = 'Indique a imagem (emoji).';
+                }
+                if ($correct === [] || collect($correct)->contains(fn ($c) => ! preg_match('/^[A-Za-z]$/', $c))) {
+                    $errors[$key('correct')] = 'Indique a letra certa (A a Z).';
+                }
+            }
+
+            if ($type === ResponseType::SpellingFix->value) {
+                $misspelled = trim((string) ($config['misspelled'] ?? ''));
+                if ($misspelled === '') {
+                    $errors[$key('misspelled')] = 'Indique a palavra mal escrita.';
+                }
+                if ($correct === []) {
+                    $errors[$key('correct')] = 'Indique a palavra correta.';
+                }
+                $groups = (array) ($config['errors'] ?? []);
+                $outOfRange = collect($groups)->flatten()->contains(fn ($p) => (int) $p >= mb_strlen($misspelled));
+                if ($groups === [] || $outOfRange) {
+                    $errors[$key('errors')] = 'Indique as letras erradas (posições dentro da palavra).';
+                }
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     /**

@@ -12,6 +12,9 @@ enum ResponseType: string
     case VideoRecording = 'video_recording';
     case CompletionConfirmation = 'completion_confirmation';
     case WordScramble = 'word_scramble';
+    case NumberMatch = 'number_match';
+    case FirstLetter = 'first_letter';
+    case SpellingFix = 'spelling_fix';
 
     public function isRecording(): bool
     {
@@ -20,12 +23,23 @@ enum ResponseType: string
 
     public function isAutoScorable(): bool
     {
-        return in_array($this, [self::SingleChoice, self::MultipleChoice, self::WordScramble], true);
+        return in_array($this, [self::SingleChoice, self::MultipleChoice, ...self::gameTypes()], true);
     }
 
-    /** Whether the child sees right/wrong straight after answering (the word game's tick or cross). */
+    /**
+     * The word-game types: one item per step, checked by the server, with the
+     * child seeing the tick or red cross straight away.
+     *
+     * @return array<int, self>
+     */
+    public static function gameTypes(): array
+    {
+        return [self::WordScramble, self::NumberMatch, self::FirstLetter, self::SpellingFix];
+    }
+
+    /** Whether the child sees right/wrong straight after answering (the games' tick or cross). */
     public function hasInstantFeedback(): bool
     {
-        return $this === self::WordScramble;
+        return in_array($this, self::gameTypes(), true);
     }
 }

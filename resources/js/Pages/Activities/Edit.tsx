@@ -6,6 +6,11 @@ interface ResponseConfig {
     options?: string[];
     correct?: string | string[];
     letters?: string[];
+    scene?: string;
+    prompt?: string;
+    picture?: string;
+    misspelled?: string;
+    errors?: number[][];
     required?: boolean;
 }
 
@@ -61,6 +66,9 @@ const RESPONSE_TYPE_LABEL: Record<string, string> = {
     video_recording: 'Gravação de vídeo',
     completion_confirmation: 'Confirmação de realização',
     word_scramble: 'Ordenar letras (jogo)',
+    number_match: 'Associar número à palavra (jogo)',
+    first_letter: 'Primeira letra (jogo)',
+    spelling_fix: 'Corrigir palavra (jogo)',
 };
 
 /** Shuffles until the order differs from the word itself (when that's possible). */
@@ -385,6 +393,94 @@ export default function Edit({
                                         )}
                                         {(errors as Record<string, string>)[`steps.${index}.response_config.correct`] && (
                                             <p className="text-sm text-danger sm:col-span-2">{(errors as Record<string, string>)[`steps.${index}.response_config.correct`]}</p>
+                                        )}
+                                    </div>
+                                );
+                            })()}
+
+                            {['number_match', 'first_letter', 'spelling_fix'].includes(step.response_type) && (() => {
+                                const cfg = step.response_config;
+                                const correct = Array.isArray(cfg.correct) ? cfg.correct : cfg.correct ? [cfg.correct] : [];
+                                const setConfig = (patch: Partial<ResponseConfig>) => updateStep(index, { response_config: { ...cfg, ...patch } });
+                                const err = (field: string) => (errors as Record<string, string>)[`steps.${index}.response_config.${field}`];
+                                const input = 'mt-1 block w-full rounded-shell border-border focus:border-accent focus:ring-accent';
+                                return (
+                                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                        {step.response_type === 'number_match' && (
+                                            <>
+                                                <label className="block text-sm">
+                                                    <span className="font-medium text-ink">Imagem</span>
+                                                    <select value={cfg.scene ?? ''} onChange={(e) => setConfig({ scene: e.target.value })} className={input}>
+                                                        <option value="">— escolher —</option>
+                                                        <option value="tree_house">Parque com casa da árvore</option>
+                                                        <option value="playground">Parque infantil</option>
+                                                    </select>
+                                                    {err('scene') && <span className="text-danger">{err('scene')}</span>}
+                                                </label>
+                                                <label className="block text-sm">
+                                                    <span className="font-medium text-ink">Palavra a associar</span>
+                                                    <input value={cfg.prompt ?? ''} onChange={(e) => setConfig({ prompt: e.target.value })} placeholder="ex.: pistola" className={input} />
+                                                    {err('prompt') && <span className="text-danger">{err('prompt')}</span>}
+                                                </label>
+                                                <label className="block text-sm">
+                                                    <span className="font-medium text-ink">Número certo (1 a 15)</span>
+                                                    <input type="number" min={1} max={15} value={correct[0] ?? ''} onChange={(e) => setConfig({ correct: [e.target.value] })} className={input} />
+                                                    {err('correct') && <span className="text-danger">{err('correct')}</span>}
+                                                </label>
+                                            </>
+                                        )}
+                                        {step.response_type === 'first_letter' && (
+                                            <>
+                                                <label className="block text-sm">
+                                                    <span className="font-medium text-ink">Imagem (emoji)</span>
+                                                    <input value={cfg.picture ?? ''} onChange={(e) => setConfig({ picture: e.target.value })} placeholder="ex.: 🐸" className={input} />
+                                                    {err('picture') && <span className="text-danger">{err('picture')}</span>}
+                                                </label>
+                                                <label className="block text-sm">
+                                                    <span className="font-medium text-ink">Primeira letra certa (outras aceites separadas por vírgula)</span>
+                                                    <input
+                                                        value={correct.join(', ')}
+                                                        onChange={(e) => setConfig({ correct: e.target.value.split(',').map((l) => l.trim()) })}
+                                                        placeholder="ex.: r"
+                                                        className={input}
+                                                    />
+                                                    {err('correct') && <span className="text-danger">{err('correct')}</span>}
+                                                </label>
+                                            </>
+                                        )}
+                                        {step.response_type === 'spelling_fix' && (
+                                            <>
+                                                <label className="block text-sm">
+                                                    <span className="font-medium text-ink">Palavra mal escrita</span>
+                                                    <input value={cfg.misspelled ?? ''} onChange={(e) => setConfig({ misspelled: e.target.value })} placeholder="ex.: prota" className={input} />
+                                                    {err('misspelled') && <span className="text-danger">{err('misspelled')}</span>}
+                                                </label>
+                                                <label className="block text-sm">
+                                                    <span className="font-medium text-ink">Palavra certa</span>
+                                                    <input value={correct[0] ?? ''} onChange={(e) => setConfig({ correct: [e.target.value] })} placeholder="ex.: porta" className={input} />
+                                                    {err('correct') && <span className="text-danger">{err('correct')}</span>}
+                                                </label>
+                                                <label className="block text-sm sm:col-span-2">
+                                                    <span className="font-medium text-ink">Posições das letras erradas (a 1.ª letra é 1; várias separadas por vírgula)</span>
+                                                    <input
+                                                        value={(cfg.errors?.[0] ?? []).map((p) => p + 1).join(', ')}
+                                                        onChange={(e) =>
+                                                            setConfig({
+                                                                errors: [
+                                                                    e.target.value
+                                                                        .split(',')
+                                                                        .map((p) => parseInt(p.trim(), 10))
+                                                                        .filter((p) => !Number.isNaN(p) && p > 0)
+                                                                        .map((p) => p - 1),
+                                                                ],
+                                                            })
+                                                        }
+                                                        placeholder="ex.: 2, 3 (para «prota» → «porta»)"
+                                                        className={input}
+                                                    />
+                                                    {err('errors') && <span className="text-danger">{err('errors')}</span>}
+                                                </label>
+                                            </>
                                         )}
                                     </div>
                                 );

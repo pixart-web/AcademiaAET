@@ -18,7 +18,7 @@ export function useAttempt(attemptId: number, steps: Step[]) {
     const isLast = index === steps.length - 1;
     const answeredCount = useMemo(() => steps.filter((s) => s.answered).length, [steps]);
 
-    const saveValue = (value: string | boolean | string[]) => {
+    const saveValue = (value: string | boolean | string[] | { circled: number[]; word: string }) => {
         setSaving(true);
         setError(null);
         router.post(

@@ -71,6 +71,20 @@ class ActivityStep extends Model
     }
 
     /**
+     * Spelling-fix answer key: each entry is one acceptable set of wrong-letter
+     * positions (0-based) the child may circle.
+     *
+     * @return array<int, array<int, int>>
+     */
+    public function errorGroups(): array
+    {
+        return array_values(array_map(
+            fn ($group) => array_values(array_map('intval', (array) $group)),
+            (array) ($this->response_config['errors'] ?? []),
+        ));
+    }
+
+    /**
      * Single choice stores `correct` as a string; multiple choice as an
      * array. Both shapes are normalized here so scoring never has to care
      * which one it's looking at — and a legacy string value for a
@@ -99,7 +113,8 @@ class ActivityStep extends Model
     public function childSafeResponseConfig(): array
     {
         $config = $this->response_config ?? [];
-        unset($config['correct']);
+        // `errors` is the spelling game's answer key (which letters are wrong).
+        unset($config['correct'], $config['errors']);
 
         return $config;
     }

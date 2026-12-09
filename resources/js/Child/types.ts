@@ -6,7 +6,7 @@ export type ResponseType =
     | 'voice_recording'
     | 'video_recording'
     | 'completion_confirmation'
-    | 'word_scramble';
+    | 'word_scramble' | 'number_match' | 'first_letter' | 'spelling_fix';
 
 export type VisualExperience = '3-6' | '7-13' | '14-18';
 
@@ -33,7 +33,7 @@ export interface Step {
     response_type: ResponseType;
     // Never carries `correct` — the server strips it before it reaches a
     // child (see ActivityStep::childSafeResponseConfig()).
-    response_config: { options?: string[]; letters?: string[]; required?: boolean; max_length?: number } | null;
+    response_config: { options?: string[]; letters?: string[]; scene?: string; prompt?: string; picture?: string; misspelled?: string; required?: boolean; max_length?: number } | null;
     required: boolean;
     instruction_media: MediaPayload | null;
     // The child's own right/wrong, sent only for instant-feedback types (word game).
