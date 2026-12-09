@@ -16,7 +16,7 @@ interface NavItem {
 const NAV: NavItem[] = [
     { href: 'dashboard', label: 'Visão geral', icon: 'home' },
     { href: 'children.index', label: 'Crianças e jovens', icon: 'users' },
-    { href: 'activities.index', label: 'Atividades', icon: 'grid' },
+    { href: 'activities.index', label: 'Exercícios', icon: 'grid' },
     { href: 'evaluations.index', label: 'Avaliações', icon: 'checkCircle' },
     { href: 'media.index', label: 'Conteúdos', icon: 'folder' },
     { href: 'staff.index', label: 'Equipa', icon: 'users2', adminOnly: true },

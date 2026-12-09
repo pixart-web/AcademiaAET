@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\MediaPurpose;
 use App\Enums\ResponseType;
 use App\Models\Activity;
+use App\Models\ActivityAudience;
 use App\Models\MediaAsset;
 use App\Services\ActivityVersioningService;
 use App\Services\AuditLogger;
@@ -22,12 +23,45 @@ class ActivityController extends Controller
     {
         $this->authorize('viewAny', Activity::class);
 
-        $activities = $request->user()->organization->activities()
-            ->with('currentVersion')
-            ->orderByDesc('updated_at')
-            ->get();
+        $organization = $request->user()->organization;
 
-        return Inertia::render('Activities/Index', ['activities' => $activities]);
+        $activities = $organization->activities()
+            ->with(['currentVersion.steps:id,activity_version_id,response_type', 'audiences.childProfile:id,first_name,preferred_name'])
+            ->orderBy('title')
+            ->get()
+            ->map(fn (Activity $activity) => [
+                'id' => $activity->id,
+                'title' => $activity->title,
+                'description' => $activity->description,
+                'status' => $activity->status->value,
+                'category' => $activity->category,
+                'is_demo' => $activity->is_demo,
+                'current_version' => $activity->currentVersion?->only('version_number'),
+                'type' => $activity->currentVersion?->steps->first()?->response_type->value,
+                'steps_count' => $activity->currentVersion?->steps->count() ?? 0,
+                'audiences' => $activity->audiences->map(fn ($audience) => [
+                    'id' => $audience->id,
+                    'kind' => $audience->kind,
+                    'age_min' => $audience->age_min,
+                    'age_max' => $audience->age_max,
+                    'label' => $audience->label,
+                    'child_name' => $audience->childProfile?->preferred_name ?? $audience->childProfile?->first_name,
+                ])->all(),
+            ]);
+
+        $children = $organization->childProfiles()
+            ->orderBy('first_name')
+            ->get(['id', 'first_name', 'preferred_name'])
+            ->map(fn ($child) => ['id' => $child->id, 'name' => $child->preferred_name ?? $child->first_name]);
+
+        return Inertia::render('Activities/Index', [
+            'activities' => $activities,
+            'children' => $children,
+            'diagnoses' => ActivityAudience::query()
+                ->where('kind', ActivityAudience::KIND_DIAGNOSIS)
+                ->whereIn('activity_id', $organization->activities()->select('id'))
+                ->distinct()->orderBy('label')->pluck('label'),
+        ]);
     }
 
     public function create(Request $request): Response

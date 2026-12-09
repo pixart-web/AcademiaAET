@@ -36,6 +36,11 @@ class Activity extends Model
         return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
+    public function audiences(): HasMany
+    {
+        return $this->hasMany(ActivityAudience::class);
+    }
+
     public function versions(): HasMany
     {
         return $this->hasMany(ActivityVersion::class);
