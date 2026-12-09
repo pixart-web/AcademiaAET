@@ -43,7 +43,7 @@ export default function Preview({ activity, steps: initialSteps }: { activity: {
     const step = steps[index];
     const isLast = index === steps.length - 1;
 
-    const setLocalValue = (value: string | boolean | string[]) => {
+    const setLocalValue = (value: string | boolean | string[] | { circled: number[]; word: string }) => {
         setSteps((prev) => prev.map((s, i) => (i === index ? { ...s, answered: true, value } : s)));
     };
 

@@ -289,7 +289,7 @@ paths:
       summary: Save (or overwrite) the response to one step
       description: >
         Two shapes depending on the step's response_type: JSON `{ "value": ... }`
-        for single_choice/multiple_choice/short_text/completion_confirmation/word_scramble,
+        for single_choice/multiple_choice/short_text/completion_confirmation/word_scramble/number_match/first_letter/spelling_fix,
         or multipart/form-data with a `file` field for
         voice_recording/video_recording/drawing. Calling this again for the
         same step overwrites the previous answer (free repetition, no penalty).
@@ -415,7 +415,7 @@ components:
         body: { type: string, nullable: true }
         response_type:
           type: string
-          enum: [single_choice, multiple_choice, short_text, drawing, voice_recording, video_recording, completion_confirmation, word_scramble]
+          enum: [single_choice, multiple_choice, short_text, drawing, voice_recording, video_recording, completion_confirmation, word_scramble, number_match, first_letter, spelling_fix]
         response_config:
           type: object
           nullable: true

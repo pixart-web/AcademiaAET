@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActivityAudienceController;
 use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\AssignmentController;
 use App\Http\Controllers\AttemptController;
@@ -66,6 +67,8 @@ Route::middleware(['auth', 'role:admin,professional'])->group(function () {
     Route::post('activities/{activity}/duplicate', [ActivityController::class, 'duplicate'])->name('activities.duplicate');
     Route::get('activities/{activity}/preview', [ActivityController::class, 'preview'])->name('activities.preview');
     Route::delete('activities/{activity}', [ActivityController::class, 'destroy'])->name('activities.destroy');
+    Route::post('activities/{activity}/audiences', [ActivityAudienceController::class, 'store'])->name('activities.audiences.store');
+    Route::delete('activities/{activity}/audiences/{audience}', [ActivityAudienceController::class, 'destroy'])->name('activities.audiences.destroy');
 
     Route::get('media', [MediaAssetController::class, 'index'])->name('media.index');
     Route::post('media', [MediaAssetController::class, 'store'])->name('media.store');
